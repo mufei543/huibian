@@ -33,7 +33,102 @@ input[type=radio],input[type=checkbox]{width:19px;height:19px;vertical-align:mid
 @media(max-width:710px){body{padding:20px 10px;font-size:17px}article{padding:19px 15px}h2{font-size:21px;gap:8px}h2 span{font-size:13px}nav{gap:3px}nav button{font-size:13px;padding:9px 0}em{display:none}pre{font-size:15px;padding:12px}.toc{grid-template-columns:1fr}aside,details{padding:12px}html{scroll-padding-top:70px}#binary button{font-size:12px}button{font-size:15px;padding:7px}small{font-size:13px}}
 @media print{nav,button{display:none}pre{background:white;color:black}}
 </style><small>四川大学　/　8086 · 8088　　汇编 40 分　接口 60 分</small><h1>汇编语言与接口 · 七日课堂</h1>
-<nav id="menu"></nav><main id="page"></main>
+<nav id="menu"></nav><style>
+#startHere{width:100%;text-align:left;background:#114db8;color:white;padding:13px 18px;margin:4px 0 9px;display:flex;justify-content:space-between;flex-wrap:wrap}
+#primer article{padding:22px 4%}#primer h3{margin:24px 0 6px}#primer table{width:100%;border-collapse:collapse;font-size:17px;line-height:1.7}#primer td,#primer th{border-bottom:1px solid #c7daf6;padding:9px;text-align:left;overflow-wrap:anywhere}#primer th{background:#e6f0ff;color:#113e89}#primer td:first-child{font-weight:700;color:#09419f;width:25%}
+#primer button{margin:3px;font-size:16px}#primer button:disabled{opacity:.48}
+#primer .cpu{background:#edf5ff;border:2px solid #86ade9;border-radius:12px;padding:14px;margin:10px 0}#primer .cpu div{background:white;padding:10px;margin:7px 0;border-radius:6px}
+#primer .cpu .changed,#primer .current{background:#ffecaf;color:#102755;font-weight:bold}
+#primer .inst{font:16px/1.8 Consolas,monospace;padding:3px 9px;white-space:pre-wrap}
+#primer .bar{display:flex;gap:4px;flex-wrap:wrap}#primer input{width:100%;color:#10224c;cursor:text}#primer code{color:#073fa5;font-weight:bold}
+@media(max-width:600px){#primer td,#primer th{padding:6px;font-size:15px}#primer .inst{font-size:14px}#primer button{font-size:14px}#primer .cpu{padding:6px;font-size:16px}}
+</style>
+<button id="startHere" onclick="openPrimer()">入门补课　看懂字母、寄存器和寻址方式 <span>点这里进入 →</span></button>
+<div hidden id="primer">
+<article><h2>看到 MOV AX,[BX]，我们从哪儿读起？</h2>
+平时我们写“把第 3 位同学的成绩记到表上”，这句话中有动作，有成绩存放的位置，也有最后要填的位置。汇编只是把这几部分写得很短。我们先拿这一行来看。
+<div class="cpu"><div><b>MOV</b>　做什么？复制一份数据。</div><div><b>AX</b>　复制给谁？CPU 内部叫 AX 的寄存器。</div><div><b>[BX]</b>　数据从哪儿来？用 BX 中的偏移量找到内存，再把里面的内容读出来。</div></div>
+<p>所以这句话连起来就是，<strong class="focus">把 BX 指向的内存中的一个字读出来，放进 AX。</strong> 为什么读一个字？因为 AX 有 16 位。如果把 AX 改成 AL，就只读一个字节。</p>
+<div class="toc"><a href="#whereR">01　寄存器究竟在哪儿</a><a href="#alphabetR">02　AX、AS、N 分别是什么</a><a href="#modeR">03　寻址方式对照实验</a><a href="#runR">04　自己执行一段程序</a><a href="#dictR">05　查不认识的字母</a><a href="#quizR">06　换一道题试试</a></div>
+</article>
+<article id="whereR"><h2>01　寄存器究竟在哪儿</h2>
+假如老师给出 AX=1234H，我们很容易接着问，AX 在内存的第几个单元？其实 AX 就在处理器里面。我们可以直接通过名字使用它。内存是另外一块存储空间，访问内存时才需要确定地址。
+<div class="cpu"><b>8086 / 8088 的 CPU 内部</b>
+<div><b>BIU　总线接口部件</b><br>CS、DS、SS、ES、IP 和指令队列。负责形成地址、取指令，按需要读写内存和端口。</div>
+<div><b>EU　执行部件</b><br>AX、BX、CX、DX、SP、BP、SI、DI、FLAGS。指令译码后，由执行部件按要求完成运算等操作。其中 ALU 是负责算术和逻辑运算的电路。</div></div>
+<center>↕　通过总线传递地址、数据和控制信号</center>
+<div class="cpu"><b>CPU 外的内存</b><div>代码段中放指令的机器码，数据段中可以放成绩，栈段中可以暂时保存寄存器的值、返回地址等。</div></div>
+<p>比如我们在内存里放了两个数 3 和 2，CPU 要计算它们的和。程序的机器码也放在内存中。BIU 可以提前取回指令放入队列，EU 取出指令并译码。需要用到内存里的数时，由 BIU 进行访问。<strong class="focus">运算由 CPU 完成，结果写到哪里取决于具体指令。</strong></p>
+<h3>老师说 AX 是累加器，是不是只能用来做加法？</h3>
+不是。下面列出的是常见用途。有的指令会规定必须使用哪一个寄存器，比如 LOOP 使用 CX，而 ADD 并没有规定结果只能放在 AX 中。
+<table><tr><th>课件里写的名字</th><th>具体用在哪里</th></tr>
+<tr><td>AX<br>Accumulator</td><td>累加器。可暂存结果，字节乘法 MUL BL 默认拿 AL 乘 BL，结果放 AX。</td></tr>
+<tr><td>BX<br>Base</td><td>基址寄存器。可以存数，也可以用 [BX] 访问内存。</td></tr>
+<tr><td>CX<br>Count</td><td>计数寄存器。LOOP 将整个 CX 减 1。8086 的多位移位次数用 CL。</td></tr>
+<tr><td>DX<br>Data</td><td>数据寄存器。可存乘积的高字，也能指定端口号，例如 IN AL,DX。</td></tr>
+<tr><td>SI、DI</td><td>Source Index 和 Destination Index，源变址与目的变址。复制一串数据时，SI 表示从哪里读，DI 表示往哪里写。</td></tr>
+<tr><td>SP、BP</td><td>Stack Pointer 和 Base Pointer。SP 指向栈顶，BP 常用于访问栈中指定位置。8086 可以写 [BP]，不能直接写 [SP]。</td></tr>
+<tr><td>CS、IP</td><td>Code Segment、Instruction Pointer。代码段与指令偏移配合，确定取指位置。按程序顺序分析时，IP 随指令长度推进，跳转时改为目标偏移。</td></tr>
+<tr><td>DS、ES、SS</td><td>Data、Extra、Stack Segment，分别是数据段、附加段、栈段寄存器。里面放的是段值。DS:SI 常指定源串，ES:DI 指定串目的，SS:SP 指定栈顶。</td></tr>
+<tr><td>FLAGS</td><td>标志寄存器。例如相减得 0 时 ZF=1，下一条 JE 就能根据它决定是否跳转。</td></tr></table>
+<p>这里每个寄存器都是 16 位。<b>只有 AX、BX、CX、DX 这四个在 8086 上可以再分成高低两半单独用。</b>以 BX=1234H 为例，BH=12H，BL=34H。执行 MOV BL,5 后，BX=1205H。写 BL 就已经改动了 BX。</p>
+<details><summary>为什么不能写 MOV AX,BL？如果 BL=FFH 怎么给 AX？</summary>两边宽度不同。把 BL 当无符号的 255，可以先 MOV AH,0，再 MOV AL,BL，得到 00FFH。如果它表示有符号的 −1，先 MOV AL,BL，再执行 CBW，得到 FFFFH。高八位的填法取决于我们要保留哪种数值。</details></article>
+<article id="alphabetR"><h2>02　老师写的这些字母，哪些是自己取的名字？</h2>
+<pre>DATA SEGMENT
+    ASCBUF DB '5','8','2'
+    N EQU $-ASCBUF
+DATA ENDS
+CODE SEGMENT
+    ASSUME CS:CODE, DS:DATA
+START: MOV AX,DATA
+       MOV DS,AX
+       MOV CX,N
+       MOV AL,ASCBUF
+       SUB AL,30H
+CODE ENDS
+END START</pre>
+这是用来认符号的片段，省去了栈和退出部分。我们可以先从最熟悉的数字 5 看起。
+<h3>为什么给 5 加了一对引号，读出来就变成了 35H？</h3>
+<p><b>ASCII 是字符编码。</b>键盘上的字符也要用数来表示，字符 '0' 用 30H 表示，往后顺数五个，'5' 就是 35H。所以 MOV AL,ASCBUF 取到的是 35H。只有执行 SUB AL,30H 以后才得到数值 05H。</p>
+<h3>N 和 ASCBUF 可以自己改名吗？</h3>
+<p>可以。ASCBUF 是给这三个字节的存放位置起的名字，DB 说明按字节安排。$ 表示汇编到这里的位置，减去第一个字节的位置正好相差 3。<b>N EQU $-ASCBUF 相当于在这段程序里约定 N 代表 3。</b> 写 MOV CX,N 时，就相当于写 MOV CX,3。N 没有额外占据一个数据单元。如果改成三个 DW，差值会是 6 个字节。</p>
+<h3>已经写了 ASSUME DS:DATA，为什么后面还要 MOV DS,AX？</h3>
+<p>我们写完源程序以后，先由汇编器将指令翻译成机器码。ASSUME 告诉汇编器我们约定用哪个段寄存器访问哪个段。<strong class="focus">ASSUME 本身不会给 DS 赋值。</strong>等 CPU 真正执行程序时，MOV AX,DATA 先把数据段的段值放入 AX，MOV DS,AX 再送给 DS。之所以分两行写，是因为 8086 不允许把立即数直接送给段寄存器。</p>
+<p>同理，SEGMENT 和 ENDS 说明一个段从哪里开始、在哪里结束。START 是给第一条指令所在位置取的标号，END START 告诉汇编器源程序到此结束，并指定入口。DB 会安排数据，EQU 定义常量。这些都是伪指令，CPU 不会逐条执行它们。</p>
+<h3>如果我只记得好像是 AS 开头呢？</h3>
+<table><tr><td>ASSUME</td><td>声明段寄存器与段的对应关系，汇编时使用。</td></tr><tr><td>ASCII</td><td>字符编码。数字 5 和字符 '5' 相差 30H。</td></tr><tr><td>ASCBUF、ASMSUM</td><td>程序里自己定义的名字，要结合前后的定义看。ASM 也常见于汇编源文件的扩展名 .asm。</td></tr><tr><td>AAS</td><td>减法后的非组合 BCD 调整指令。12 减 5 时，AH=1、AL=2，先 SUB AL,5，得到 AL=FDH，再 AAS 借位调整为 AH=0、AL=7。</td></tr><tr><td>SAL、SAR</td><td>算术左移、算术右移。SAL 左侧移出，右边补 0。SAR 右移保留符号。81H 算术右移一次得到 C0H。</td></tr><tr><td>AX、ES</td><td>这两个是寄存器。AX 放数据，ES 保存附加段的段值。8086 中没有单独叫 AS 的标准寄存器。</td></tr></table>
+</article>
+<article id="modeR"><h2>03　同样用到 BX，为什么取出来的数完全不同？</h2>
+<p>老师说的“寄存器寻址”和“寄存器间接寻址”，区别就在于我们要用的数现在存在哪里。下面每一行都单独从同一组初始条件开始。<b>所有数字均为十六进制。</b></p>
+<pre>DS=2000H    SS=3000H
+BX=0100H    BP=0100H    SI=0002H
+物理地址    20100 20101 20102 20103 20104
+内容           34    12    78    56    9A
+物理地址    30100 30101
+内容           CD    AB</pre>
+<div id="choicesR" class="bar"></div><aside id="explainR"></aside>
+<p>如果把同样的地址写在左边，例如 MOV [BX],AX，数据流动的方向也就反过来了。假如 AX=5678H，就会把 78H 写入 20100H，56H 写入 20101H。<b>BX 仍是 0100H。</b></p>
+<details><summary>为什么 AX 可以存一个数，却不能在 8086 中写 [AX]？</summary>8086 给内存寻址预留的编码只支持特定组合。可以用 BX、BP、SI、DI 中的一个，或从 BX、BP 与 SI、DI 两组中各选一个，再按需要加位移。AX 可以作为普通寄存器操作数。如果它里面放着偏移量，可以先 MOV BX,AX 再用 [BX]。</details></article>
+<article id="runR"><h2>04　跟着 CPU 走一遍，在哪一步真正改了内存？</h2>
+<p>假设我们给一位同学的成绩加 1 分，原成绩 86 分，即 56H。为了方便对照，这里假设数据段值为 2000H，成绩的偏移地址为 0100H。每次点“执行一步”，黄色标出刚执行的指令和写入的位置。问号表示初值没有给出。</p>
+<div id="listingR"></div><div id="stateR" class="cpu"></div>
+<div class="bar"><button onclick="walkR(-1)" id="backR">退一步</button><button class="on" onclick="walkR(1)" id="nextR">执行一步</button><button onclick="walkR(-10)">重新开始</button></div>
+<p id="noteR" aria-live="polite"></p>
+<p>这一段中我们先用 AX 暂存段值，后来又修改了 AL。<b>为什么 DS 没有变？</b>因为 MOV DS,AX 执行时已经把当时的 2000H 复制到了 DS。此后 AL 是 AX 的一部分，修改 AL 会改变 AX，但不会连带修改 DS。</p>
+<p>程序中还可能遇到 PUSH AX。它会先让 SP 减 2，再将 AX 存入 SS:SP 指向的内存。例如 SS=3000H、SP=0100H、AX=2057H，入栈后 SP=00FEH，物理地址 300FEH 存 57H，300FFH 存 20H。接着执行 POP DX，DX 得到 2057H，SP 恢复为 0100H。</p></article>
+<article id="dictR"><h2>05　看到不认识的字母，在这里查</h2>
+<input type="search" id="lookupR" placeholder="输入 AX、AS、MOV、进位、跳转等" oninput="findR(this.value)"><table><tbody id="resultsR"></tbody></table></article>
+<article id="quizR"><h2>06　这次换一组数试试</h2>
+<pre>DS=1000H  BX=0020H  AX=AB00H
+10020H 存 05H，10021H 存 09H</pre>
+以下各题均从上面的条件重新开始。
+<details><summary>① MOV AX,BX 和 MOV AX,[BX] 各得到什么？</summary>前者直接复制 BX，AX=0020H。后者先算 10000H+0020H，再取两个字节，低地址的 05H 进 AL，高地址的 09H 进 AH，AX=0905H。</details>
+<details><summary>② MOV AL,[BX] 执行后 AX 是多少？</summary>答案为 AB05H。只取一个字节，原来 AH 中的 ABH 保留。不要把上题的 09H 也读进来。</details>
+<details><summary>③ MOV AL,[BX] 后执行 INC AL，原来那个单元现在是多少？</summary>内存仍为 05H。AL 变成了 06H。还需要执行 MOV [BX],AL 才能把 06H 写回去。</details>
+<details><summary>④ 改成 INC BYTE PTR [BX] 呢？</summary>内存中的 05H 变为 06H，AX 仍然是 AB00H。BYTE PTR 明确只修改一个字节。计算时 CPU 先读出原值，完成加法以后再写回内存。</details>
+<details><summary>⑤ 假如只有 ASSUME DS:DATA，能判断 DS=1000H 吗？</summary>不能。需要知道运行时 DS 原来的值或实际给 DS 赋值的指令。ASSUME 不改变寄存器内容。</details>
+<button class="on" onclick="show(0)">接着学第一天 →</button></article></div>
+<main id="page"></main>
 <script>
 const refs=["《汇编语言(第3版) 》王爽著 · PDF 26　《汇编语言(第3版) 》王爽著 · PDF 59　《汇编语言(第3版) 》王爽著 · PDF 225<br>2. 新编汇编语言课件第二章（1）补充<br>1.汇编语言程序设计第一章<br>2.1新编汇编语言课件第二章（1）<br>2.2新编汇编语言课件第二章（1）补充<br>2.3新编汇编语言课件第二章（2）<br>2.4新编汇编语言课件第二章（3）<p>汇编作业第 4 章 1、2、3、6。王爽版按主题查阅，章号与作业不同。</p>", "《汇编语言(第3版) 》王爽著 · PDF 107　《汇编语言(第3版) 》王爽著 · PDF 150　《汇编语言(第3版) 》王爽著 · PDF 187<br>3.1机器指令的构成<br>3.2寻址方式<br>3.3.1传送类指令<br>3.3.2算术运算指令<br>3.3.3位操作指令<br>3.3.4处理器控制指令<br>5.新编汇编语言课件第五章（1）<p>汇编作业第 5 章 1、3、6、9、12，第 7 章 1、2、5。</p>", "《汇编语言(第3版) 》王爽著 · PDF 88　《汇编语言(第3版) 》王爽著 · PDF 202<br>4.1新编汇编语言课件第四章（1）<br>4.2新编汇编语言课件第四章（2）<br>5.新编汇编语言课件第五章（1）<br>6.新编汇编语言课件第六章（1）<br>7.新编汇编语言课件第七章（1）<br>8.串操作指令<br>9.计算机接口与IO指令<p>汇编作业第 6 章 2、4、6、8，第 8 章 1、2、5、8、9。</p>", "接口教材 · PDF 104　接口教材 · PDF 123　接口教材 · PDF 150<br>1. 第一章 微型计算机系统概述<br>4. 第四章 8088CPU外部特性<br>5. 第五章 半导体存储器及接口<br>6. 第六章 基本输入输出接口<p>接口 4.4、4.8、5.10、5.13、6.5、6.8</p>接口作业题答案", "接口教材 · PDF 169　接口教材 · PDF 206<br>7. 第七章 中断控制接口<br>9. 第九章 DMA控制接口<p>接口 7.4、7.9、7.13、9.3、9.6、9.9</p>接口作业题答案", "接口教材 · PDF 192　接口教材 · PDF 220<br>10. 第十章 并行接口<br>8. 第八章 定时计数控制接口<p>接口 8.2、8.4、8.7、10.4、10.7、10.16</p>接口作业题答案", "<br>12. 期末复习<br>10.汇编语言程序设计复习<p>按错题回看两份复习课件。题型与分值以课堂照片为准。</p>接口作业题答案"]
 const lessons=`
@@ -646,7 +741,7 @@ return r+esc(t.slice(last))
 }
 const menu=document.querySelector('nav'),page=document.querySelector('main'),esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 let day=0,step=0,keys=[],answers={},graded=false
-function show(i){
+function show(i){page.hidden=false;document.getElementById("primer").hidden=true;document.getElementById("startHere").hidden=false;
 day=i;keys=[];step=0
 menu.innerHTML=lessons.map((_,j)=>'<button class="'+(i===j?'on':'')+'" onclick="show('+j+')">第'+(j+1)+'天<em>'+topics[j]+'</em></button>').join('')
 let h='',code='',n=0
@@ -680,4 +775,74 @@ for(let j=0;j<step;j++){switch(j%4){case 0:f=b&1;b>>=1;z=+(b===0);msg='SHR　最
 document.getElementById('reg').textContent=step+'/32　'+msg+'\nBL='+b.toString(2).padStart(8,'0')+'  CH='+h+'  CL='+c+'  CF='+f+'  ZF='+z}
 function port(){let v=128;document.querySelectorAll('.dir').forEach((x,i)=>{if(x.checked)v+=[16,8,2,1][i]});document.getElementById('word').textContent=v.toString(2)+'B = '+v.toString(16).toUpperCase()+'H'}
 show(0)
-</script><style>.locked section{display:none}.locked summary{list-style:none}label{cursor:pointer}input{accent-color:teal}section{overflow-wrap:anywhere}nav button{font-size:15px;padding:6px 9px}details section{margin-top:12px}pre{font-size:15px}</style><style>article p,details section{font-weight:400}strong.focus{font-weight:800;color:#003c99;text-decoration:underline;text-decoration-color:#bad8ff;text-decoration-thickness:3px;text-underline-offset:4px}article:first-child p:first-of-type{font-weight:700}</style>
+</script><style>.locked section{display:none}.locked summary{list-style:none}label{cursor:pointer}input{accent-color:teal}section{overflow-wrap:anywhere}nav button{font-size:15px;padding:6px 9px}details section{margin-top:12px}pre{font-size:15px}</style><style>article p,details section{font-weight:400}strong.focus{font-weight:800;color:#003c99;text-decoration:underline;text-decoration-color:#bad8ff;text-decoration-thickness:3px;text-underline-offset:4px}article:first-child p:first-of-type{font-weight:700}</style><script>
+const elR=id=>document.getElementById(id)
+const modesR=[
+['MOV AX,0100H','立即寻址','指令本身给出 0100H，直接存入 AX。','0100'],
+['MOV AX,BX','寄存器寻址','到 CPU 内部读 BX。BX 中的 0100H 本身就是要用的数。','0100'],
+['MOV AX,[0100H]','直接寻址','给出的 0100H 是偏移。DS×10H+0100H=20100H，从这里取 34H、12H。','1234'],
+['MOV AX,[BX]','寄存器间接寻址','先读 BX 得 0100H，再用 DS 找到 20100H。与上一题读的是同一个位置，但偏移是 BX 提供的。','1234'],
+['MOV AX,[BX+2]','寄存器相对寻址（基址加位移）','偏移为 0100H+2=0102H。20102H 和 20103H 分别存放 78H 和 56H。','5678'],
+['MOV AX,[BX+SI]','基址变址寻址','BX 提供起点，SI 提供下标偏移。0100H+0002H=0102H，两个字节还是 78H 和 56H。','5678'],
+['MOV AX,[BX+SI+1]','相对基址变址寻址','偏移为 0103H。低地址 20103H 读到 56H，高地址 20104H 读到 9AH。','9A56'],
+['MOV AX,[BP]','寄存器间接寻址','BP 和 BX 里都是 0100H，但用了 BP 默认选 SS。30000H+0100H=30100H，取 CDH、ABH。','ABCD'],
+['LEA AX,[BX+SI]','取有效地址','只计算偏移 0100H+0002H，不加段起点，也不去读内存。','0102']]
+function modeR(i){let [op,type,exp,out]=modesR[i];elR('choicesR').innerHTML=modesR.map(([o],j)=>'<button class="'+(i===j?'on':'')+'" onclick="modeR('+j+')">'+o+'</button>').join('');elR('explainR').innerHTML='<b>'+type+'</b><br>'+exp+'<br><strong class="focus">AX = '+out+'H</strong>'}
+let atR=0
+const rowsR=[
+['','?','?','?','56','开始前，内存中已经存有原成绩 56H。下面第一行要准备数据段的段值。',-1],
+['MOV AX,2000H','2000','?','?','56','把指令中给出的常量放入 AX。此时还没有修改 DS。',0],
+['MOV DS,AX','2000','2000','?','56','复制 AX 中的段值给 DS，数据段从 20000H 开始。',1],
+['MOV BX,0100H','2000','2000','0100','56','把偏移量放入 BX。现在知道到哪里读，还没把成绩读出来。',2],
+['MOV AL,[BX]','2056','2000','0100','56','BIU 按 20000H+0100H 找到内存，读出一个字节 56H，送到 AL。原来的 AH=20H 保留。',0],
+['INC AL','2057','2000','0100','56','执行部件将 AL 加 1，56H 变成 57H，也就是 87 分。ZF=0，INC 不改变 CF。内存还是原来的 86 分。',0],
+['MOV [BX],AL','2057','2000','0100','57','这次 [BX] 在左边，CPU 将 AL 的内容写入 20100H。现在再查成绩，才会查到 87 分。',3]]
+function walkR(d){atR=Math.min(6,Math.max(0,atR+d));let [op,a,s,b,m,n,k]=rowsR[atR];elR('listingR').innerHTML=rowsR.slice(1).map(([o],j)=>'<div class="inst '+(j+1===atR?'current':'')+'">'+(j+1)+'　'+o+'</div>').join('');elR('stateR').innerHTML=['AX = '+a+'　 AH = '+(a.slice(0,2))+'　 AL = '+(a.slice(-2)),'DS = '+s,'BX = '+b,'内存 [20100H] = '+m+'H　'+parseInt(m,16)+' 分'].map((v,i)=>'<div class="'+(i===k?'changed':'')+'">'+v+'</div>').join('');elR('noteR').textContent=atR+'/6　'+n;elR('nextR').disabled=atR===6;elR('backR').disabled=!atR}
+const wordsR=`MOV|Move，复制右边的值到左边，源保留，不改变标志。
+AX AH AL|累加器及高、低八位。修改 AH 不改变 AL。
+BX BH BL|基址寄存器及其高、低八位，[BX] 默认以 DS 为段。
+CX CH CL|计数寄存器及其高、低八位。LOOP 用 CX，多位移位用 CL。
+DX DH DL|数据寄存器及其高、低八位。端口号用 DX，输出单个字符常用 DL。
+CS IP|代码段和指令指针，决定从哪里取指。
+DS ES SS|数据段、附加段、栈段。物理地址由段值乘 16 加偏移得到。
+SI DI|源变址和目的变址，指明串中当前访问的位置。
+SP BP|栈指针和基址指针。PUSH 改 SP，[BP] 默认用 SS。
+ASSUME|给汇编器的段对应说明，执行时不会修改 DS。
+ASCII ASCBUF|前者是字符编码，后者可以是程序员定义的缓冲区名。
+N EQU $|N 是自定义名，EQU 定义常量，$ 表示当前位置。
+DB DW DD DUP ?|按字节、字、双字定义数据。DUP 重复，? 表示没有指定初值。
+BYTE PTR WORD PTR|说明这次内存操作按一个字节或一个字执行。
+SEGMENT ENDS END|定义段、结束段、结束整个源程序。
+LEA OFFSET SEG|LEA 计算有效地址，OFFSET 取偏移，SEG 取段值。
+ADD ADC|加法。ADC 还会把原来的进位 CF 加进去。
+SUB SBB|减法。SBB 还要减去原来的借位 CF。
+INC DEC|加一、减一。更新零标志等，保持 CF。
+XCHG|交换两个操作数的内容。
+CMP TEST|比较做减法，测试做按位与，都只更新标志，不写回结果。
+AND OR XOR NOT|按位与、或、异或、取反。分别可用于清位、置位、翻转指定位、全部取反。
+SAL SHL SAR SHR|左移补零，算术右移补符号，逻辑右移补零。
+ROL ROR RCL RCR|循环左移、右移。后两个把进位标志 CF 也加入循环。
+AAA AAS|非组合 BCD 加法、减法后调整十进制数位。
+MUL DIV IMUL IDIV|无符号乘、除，有符号乘、除。注意隐含的 AX 和 DX。
+CBW CWD|带符号扩展，AL 到 AX，AX 到 DX:AX。
+CF OF|进位标志看无符号进借位，溢出标志看有符号结果是否越界。
+ZF SF PF AF|结果为零、最高位为一、低八位中一的个数为偶数、低四位进借位时分别置一。
+DF IF TF|串操作方向、可屏蔽中断允许、单步执行。
+JMP JE JZ JNE JNZ|直接跳转、相等或为零跳转、不等或非零跳转。
+JA JAE JB JBE|无符号大于、大于等于、小于、小于等于时跳转。
+JG JGE JL JLE|有符号大于、大于等于、小于、小于等于时跳转。
+JC JNC JCXZ LOOP|有进位跳、无进位跳、CX 为零跳。LOOP 先减 CX 再看是否非零。
+PUSH POP|压栈和出栈，一个字占两个字节。
+PROC ENDP CALL RET RETF|前两个声明过程，CALL 调用，RET 近返回，RETF 远返回。
+INT IRET|软件中断和中断返回，IRET 恢复 IP、CS 和 FLAGS。
+IN OUT|读端口和写端口。IN AL,DX 读入 AL，OUT DX,AL 送出 AL。
+MOVSB MOVSW LODSB STOSB|复制字节、复制字、读串到 AL、把 AL 写到目的串。
+CMPSB SCASB REP REPE REPNE|比较两串、用 AL 扫描目的串。重复、相等继续、不等继续，都受 CX 限制。
+CLC CLD STD CLI STI|清进位，清方向，置方向，关闭或开放可屏蔽中断。
+NOP|空操作，继续执行后面的指令。
+H B D|数字末尾常用的十六、二、十进制标记。AH 是寄存器名，0AH 才是数值。`.split('\n').map(v=>v.split('|'))
+function findR(q){q=q.trim().toUpperCase();let rows=wordsR.filter(([a,b])=>a.includes(q)||b.toUpperCase().includes(q));rows.sort((a,b)=>Number(b[0].split(' ').includes(q))-Number(a[0].split(' ').includes(q)));elR('resultsR').innerHTML=rows.map(([a,b])=>'<tr><td>'+a+'</td><td>'+b+'</td></tr>').join('')||'<tr><td>没有查到</td><td>试试前两个字母，或看它是否是程序中自己定义的标号和变量名。</td></tr>'}
+function openPrimer(){page.hidden=true;elR('primer').hidden=false;elR('startHere').hidden=true;menu.querySelectorAll('button').forEach(x=>x.classList.remove('on'));scrollTo(0,0)}
+modeR(3);walkR(0);findR('')
+</script>
+<style>#startHere[hidden]{display:none}</style>
